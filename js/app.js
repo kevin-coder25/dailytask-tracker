@@ -1,268 +1,211 @@
+// The URL where your PHP script lives
+const API_URL = "php/api.php";
+
 /**
- * Daily Task Tracker - Core Logic
+ * DATABASE CONNECTOR
+ * Replaces the old 'Storage' object. 
+ * These functions talk to your XAMPP MySQL database.
  */
-
-// --- State Management ---
-const Storage = {
-    get: (key) => JSON.parse(localStorage.getItem(key)) || [],
-    set: (key, val) => localStorage.setItem(key, JSON.stringify(val)),
-    getCurrentUser: () => JSON.parse(localStorage.getItem('currentUser')),
-    init: () => {
-        if (!localStorage.getItem('users')) localStorage.setItem('users', JSON.stringify([]));
-        if (!localStorage.getItem('tasks')) localStorage.setItem('tasks', JSON.stringify([]));
-        if (!localStorage.getItem('taskLogs')) localStorage.setItem('taskLogs', JSON.stringify([]));
-    }
-};
-
-// --- Auth System ---
-const Auth = {
-    signup: (name, email, password) => {
-        const users = Storage.get('users');
-        if (users.find(u => u.email === email)) return { success: false, msg: "User exists!" };
-        const newUser = { id: Date.now(), name, email, password };
-        users.push(newUser);
-        Storage.set('users', users);
-        return { success: true };
+const DB = {
+    // 1. Signup a new user
+    async signup(name, username, phone, password) {
+        const response = await fetch(`${API_URL}?action=signup`, {
+            method: 'POST',
+            body: JSON.stringify({ name, username, phone, password })
+        });
+        return await response.json();
     },
-    login: (email, password) => {
-        const users = Storage.get('users');
-        const user = users.find(u => u.email === email && u.password === password);
-        if (user) {
-            localStorage.setItem('currentUser', JSON.stringify(user));
+
+    // 2. Login and save session
+    async login(username, password) {
+        const response = await fetch(`${API_URL}?action=login`, {
+            method: 'POST',
+            body: JSON.stringify({ username, password })
+        });
+        const data = await response.json();
+        if (data.success) {
+            localStorage.setItem('currentUser', JSON.stringify(data.user));
             return true;
         }
         return false;
     },
-    logout: () => {
-        localStorage.removeItem('currentUser');
-        window.location.href = 'login.html';
+
+    // 3. Get all tasks for a specific user
+    async getTasks(userId) {
+        const response = await fetch(`${API_URL}?action=get_tasks&userId=${userId}`);
+        return await response.json();
+    },
+
+    // 4. Add a new task to DB
+    async addTask(userId, name) {
+        const response = await fetch(`${API_URL}?action=add_task`, {
+            method: 'POST',
+            body: JSON.stringify({ userId, name })
+        });
+        return await response.json();
+    },
+
+    // 5. Toggle a task log (Save/Delete completion)
+    async toggleLog(userId, taskId, day) {
+        const now = new Date();
+        const logKey = `${now.getFullYear()}-${now.getMonth() + 1}-${day}-${taskId}`;
+        const logDate = `${now.getFullYear()}-${now.getMonth() + 1}-${day}`;
+
+        await fetch(`${API_URL}?action=toggle_log`, {
+            method: 'POST',
+            body: JSON.stringify({ userId, taskId, logKey, logDate })
+        });
+    },
+
+    // 6. Get all logs for the current month
+    async getLogs(userId) {
+        const response = await fetch(`${API_URL}?action=get_logs&userId=${userId}`);
+        return await response.json();
     }
 };
 
-// --- Task Engine ---
-const TaskManager = {
-    getDaysInMonth: (year, month) => new Date(year, month + 1, 0).getDate(),
-    
-    getTodayKey: () => {
-        const d = new Date();
-        return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+/**
+ * UI ENGINE
+ * Handles clocks, calendars, and table rendering
+ */
+const UI = {
+    updateClock() {
+        const el = document.getElementById('liveClock');
+        if (!el) return;
+        const now = new Date();
+        el.innerText = now.toLocaleDateString('en-US', { 
+            weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+            hour: '2-digit', minute: '2-digit', second: '2-digit' 
+        });
     },
 
-    addTask: (name) => {
-        const user = Storage.getCurrentUser();
-        const tasks = Storage.get('tasks');
-        const newTask = { id: Date.now(), userId: user.id, name, createdAt: new Date() };
-        tasks.push(newTask);
-        Storage.set('tasks', tasks);
-        return newTask;
-    },
-
-    toggleLog: (taskId, day) => {
-        const d = new Date();
-        const logKey = `${d.getFullYear()}-${d.getMonth()}-${day}`;
-        let logs = Storage.get('taskLogs');
-        
-        const index = logs.findIndex(l => l.taskId === taskId && l.date === logKey);
-        if (index > -1) {
-            logs.splice(index, 1);
-        } else {
-            logs.push({ taskId, date: logKey, userId: Storage.getCurrentUser().id });
+    renderCalendar() {
+        const grid = document.getElementById('calendarGrid');
+        if (!grid) return;
+        const now = new Date();
+        const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        grid.innerHTML = '';
+        for(let i=1; i<=days; i++) {
+            const d = document.createElement('div');
+            d.className = `cal-day ${i === now.getDate() ? 'today' : ''}`;
+            d.innerText = i;
+            grid.appendChild(d);
         }
-        Storage.set('taskLogs', logs);
-        showNotification("Progress updated!");
+    },
+
+    async initMatrix() {
+        const header = document.getElementById('matrixHeader');
+        const body = document.getElementById('matrixBody');
+        if (!header || !body) return;
+
+        const now = new Date();
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        const today = now.getDate();
+        const user = JSON.parse(localStorage.getItem('currentUser'));
+
+        // Load data from DB
+        const tasks = await DB.getTasks(user.id);
+        const logs = await DB.getLogs(user.id);
+
+        // Generate Headers (1-31)
+        header.innerHTML = '<th>S.No</th><th>Task Name</th>'; // Reset
+        for(let i=1; i<=daysInMonth; i++) {
+            const th = document.createElement('th');
+            th.innerText = i;
+            header.appendChild(th);
+        }
+
+        // Generate Rows
+        body.innerHTML = '';
+        tasks.forEach((task, idx) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td>${idx + 1}</td><td style="text-align:left; min-width:140px">${task.name}</td>`;
+            
+            for(let d=1; d<=daysInMonth; d++) {
+                const logKey = `${now.getFullYear()}-${now.getMonth() + 1}-${d}-${task.id}`;
+                const isDone = logs.some(l => l.log_key === logKey);
+                const isLocked = d !== today;
+                
+                const td = document.createElement('td');
+                const checkbox = document.createElement('input');
+                checkbox.type = "checkbox";
+                checkbox.className = "cb-matrix";
+                if(isDone) checkbox.checked = true;
+                if(isLocked) checkbox.disabled = true;
+                
+                checkbox.onchange = () => DB.toggleLog(user.id, task.id, d);
+                
+                td.appendChild(checkbox);
+                tr.appendChild(td);
+            }
+            body.appendChild(tr);
+        });
     }
 };
 
-// --- UI Rendering ---
-document.addEventListener('DOMContentLoaded', () => {
-    Storage.init();
-    const user = Storage.getCurrentUser();
+/**
+ * INITIALIZATION & EVENT LISTENERS
+ */
+document.addEventListener('DOMContentLoaded', async () => {
+    const user = JSON.parse(localStorage.getItem('currentUser'));
     const path = window.location.pathname;
 
-    // Protection logic
-    if (!user && !path.includes('login.html') && !path.includes('signup.html')) {
+    // Security Gate
+    if (!user && !['/login.html', '/signup.html'].some(p => path.includes(p))) {
         window.location.href = 'login.html';
         return;
     }
 
-    // Theme initialization
-    const savedTheme = localStorage.getItem('theme') || 'light';
-    document.body.setAttribute('data-theme', savedTheme);
-
-    // Initialize specific pages
-    if (path.includes('login.html')) initLoginPage();
-    if (path.includes('signup.html')) initSignupPage();
-    if (path.includes('dashboard.html')) initDashboard();
-    if (path.includes('tasks.html')) initTasksPage();
-    if (path.includes('analytics.html')) initAnalytics();
-
-    // Global listeners
-    const themeBtn = document.getElementById('themeToggle');
-    if (themeBtn) {
-        themeBtn.onclick = () => {
-            const current = document.body.getAttribute('data-theme');
-            const next = current === 'light' ? 'dark' : 'light';
-            document.body.setAttribute('data-theme', next);
-            localStorage.setItem('theme', next);
-        };
+    // Load Header Info
+    if (user) {
+        if(document.getElementById('headerUsername')) document.getElementById('headerUsername').innerText = user.username;
+        if(document.getElementById('headerAvatar')) document.getElementById('headerAvatar').src = user.avatar || `https://ui-avatars.com/api/?name=${user.username}&background=6366f1&color=fff`;
     }
 
+    // Start UI
+    UI.updateClock();
+    setInterval(UI.updateClock, 1000);
+    UI.renderCalendar();
+    UI.initMatrix();
+
+    // Forms
+    const sForm = document.getElementById('signupForm');
+    if(sForm) sForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const success = await DB.signup(
+            document.getElementById('suName').value,
+            document.getElementById('suUser').value,
+            document.getElementById('suPhone').value,
+            document.getElementById('suPass').value
+        );
+        if(success) window.location.href = 'login.html';
+    };
+
+    const lForm = document.getElementById('loginForm');
+    if(lForm) lForm.onsubmit = async (e) => {
+        e.preventDefault();
+        const success = await DB.login(document.getElementById('lgUser').value, document.getElementById('lgPass').value);
+        if(success) window.location.href = 'dashboard.html';
+        else alert("Login Failed!");
+    };
+
+    // Logout
     const logoutBtn = document.getElementById('logoutBtn');
-    if (logoutBtn) logoutBtn.onclick = () => Auth.logout();
+    if(logoutBtn) logoutBtn.onclick = () => {
+        localStorage.removeItem('currentUser');
+        window.location.href = 'login.html';
+    };
+
+    // Toggles
+    const trig = document.getElementById('profileTrigger');
+    if(trig) trig.onclick = () => document.getElementById('dropdownMenu').classList.toggle('active');
 });
 
-// --- Page Initializers ---
-
-function initLoginPage() {
-    document.getElementById('loginForm').onsubmit = (e) => {
-        e.preventDefault();
-        const email = document.getElementById('loginEmail').value;
-        const pass = document.getElementById('loginPass').value;
-        if (Auth.login(email, pass)) window.location.href = 'dashboard.html';
-        else alert("Invalid credentials");
-    };
-}
-
-function initSignupPage() {
-    document.getElementById('signupForm').onsubmit = (e) => {
-        e.preventDefault();
-        const name = document.getElementById('signupName').value;
-        const email = document.getElementById('signupEmail').value;
-        const pass = document.getElementById('signupPass').value;
-        const res = Auth.signup(name, email, pass);
-        if (res.success) window.location.href = 'login.html';
-        else alert(res.msg);
-    };
-}
-
-function initDashboard() {
-    const user = Storage.getCurrentUser();
-    const tasks = Storage.get('tasks').filter(t => t.userId === user.id);
-    const logs = Storage.get('taskLogs').filter(l => l.userId === user.id);
-    
-    document.getElementById('greeting').innerText = `Hello, ${user.name}!`;
-    document.getElementById('currentDateDisplay').innerText = new Date().toDateString();
-    
-    // Stats
-    const todayKey = TaskManager.getTodayKey();
-    const todayLogs = logs.filter(l => l.date === todayKey).length;
-    const completionRate = tasks.length ? Math.round((todayLogs / tasks.length) * 100) : 0;
-    
-    document.getElementById('todayPercent').innerText = `${completionRate}% Completed`;
-    document.getElementById('todayProgress').style.width = `${completionRate}%`;
-    document.getElementById('totalTasksCount').innerText = tasks.length;
-    
-    // Streak Logic (Simple)
-    let streak = 0;
-    const d = new Date();
-    for(let i=0; i<30; i++) {
-        const checkDate = `${d.getFullYear()}-${d.getMonth()}-${d.getDate() - i}`;
-        const dayDone = logs.some(l => l.date === checkDate);
-        if(dayDone) streak++; else if(i > 0) break; 
-    }
-    document.getElementById('streakDisplay').innerText = `${streak} Days`;
-
-    // Recent Tasks Table
-    const tbody = document.querySelector('#recentTasksTable tbody');
-    tasks.slice(0, 5).forEach((t, i) => {
-        const isDone = logs.some(l => l.taskId === t.id && l.date === todayKey);
-        tbody.innerHTML += `
-            <tr>
-                <td>${i+1}</td>
-                <td>${t.name}</td>
-                <td><span class="badge ${isDone ? 'success' : 'pending'}">${isDone ? 'Done' : 'Pending'}</span></td>
-            </tr>
-        `;
-    });
-}
-
-function initTasksPage() {
-    const user = Storage.getCurrentUser();
-    const now = new Date();
-    const daysCount = TaskManager.getDaysInMonth(now.getFullYear(), now.getMonth());
-    
-    document.getElementById('monthYearDisplay').innerText = now.toLocaleString('default', { month: 'long', year: 'numeric' });
-    
-    // Build Headers
-    const headerRow = document.getElementById('matrixHeaderRow');
-    for (let i = 1; i <= daysCount; i++) {
-        headerRow.innerHTML += `<th>${i}</th>`;
-    }
-
-    const renderMatrix = () => {
-        const tasks = Storage.get('tasks').filter(t => t.userId === user.id);
-        const logs = Storage.get('taskLogs').filter(l => l.userId === user.id);
-        const tbody = document.getElementById('matrixBody');
-        tbody.innerHTML = '';
-
-        tasks.forEach((task, idx) => {
-            let row = `<tr><td>${idx + 1}</td><td><strong>${task.name}</strong></td>`;
-            for (let d = 1; d <= daysCount; d++) {
-                const logKey = `${now.getFullYear()}-${now.getMonth()}-${d}`;
-                const isChecked = logs.some(l => l.taskId === task.id && l.date === logKey);
-                const isPast = d < now.getDate();
-                const isFuture = d > now.getDate();
-                const isDisabled = isPast || isFuture ? 'disabled' : '';
-                
-                row += `<td>
-                    <input type="checkbox" class="cell-check" 
-                        ${isChecked ? 'checked' : ''} 
-                        ${isDisabled}
-                        onchange="TaskManager.toggleLog(${task.id}, ${d})">
-                </td>`;
-            }
-            row += '</tr>';
-            tbody.innerHTML += row;
-        });
-    };
-
-    renderMatrix();
-
-    // Modal Logic
-    const modal = document.getElementById('taskModal');
-    document.getElementById('addTaskBtn').onclick = () => modal.classList.add('active');
-    document.getElementById('closeModal').onclick = () => modal.classList.remove('active');
-    document.getElementById('saveTask').onclick = () => {
-        const name = document.getElementById('newTaskName').value;
-        if (name) {
-            TaskManager.addTask(name);
-            modal.classList.remove('active');
-            document.getElementById('newTaskName').value = '';
-            renderMatrix();
-            showNotification("Task added successfully!");
-        }
-    };
-}
-
-function initAnalytics() {
-    const user = Storage.getCurrentUser();
-    const logs = Storage.get('taskLogs').filter(l => l.userId === user.id);
-    const canvas = document.getElementById('monthlyCanvas');
-    if (!canvas) return;
-    
-    const ctx = canvas.getContext('2d');
-    canvas.width = 600;
-    canvas.height = 200;
-
-    // Draw a simple bar chart of last 7 days
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    const data = [5, 8, 3, 10, 6, 8, 4]; // Example static for visual
-    
-    ctx.fillStyle = '#4318ff';
-    data.forEach((val, i) => {
-        ctx.fillRect(50 + (i * 70), 180 - (val * 15), 40, val * 15);
-        ctx.fillStyle = '#a3aed0';
-        ctx.fillText(days[i], 55 + (i * 70), 195);
-        ctx.fillStyle = '#4318ff';
-    });
-}
-
-function showNotification(msg) {
-    const container = document.getElementById('toastContainer');
-    const toast = document.createElement('div');
-    toast.className = 'toast-msg';
-    toast.style = "background: #4318ff; color: white; padding: 1rem 2rem; border-radius: 10px; position: fixed; bottom: 20px; right: 20px; box-shadow: 0 10px 20px rgba(0,0,0,0.1); animation: slideIn 0.3s ease;";
-    toast.innerText = msg;
-    container.appendChild(toast);
-    setTimeout(() => toast.remove(), 3000);
+// Helper for adding tasks via UI
+async function createNewTask() {
+    const name = prompt("Enter Task Name:");
+    if(!name) return;
+    const user = JSON.parse(localStorage.getItem('currentUser'));
+    await DB.addTask(user.id, name);
+    location.reload();
 }
