@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analytics - Daily Tracker</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body class="dashboard-body">
+    <aside class="sidebar">
+        <div class="logo"><i class="fas fa-check-double"></i> <span>TrackerPro</span></div>
+        <nav>
+            <a href="dashboard.html"><i class="fas fa-home"></i> Dashboard</a>
+            <a href="tasks.html"><i class="fas fa-tasks"></i> Tasks</a>
+            <a href="analytics.html" class="active"><i class="fas fa-chart-line"></i> Analytics</a>
+        </nav>
+    </aside>
+
+    <main class="main-content">
+        <header><h2>Performance Analytics</h2></header>
+        <div class="analytics-grid">
+            <div class="chart-card">
+                <h3>Monthly Completion Rate</h3>
+                <canvas id="monthlyCanvas"></canvas>
+            </div>
+            <div class="chart-card">
+                <h3>Consistency Insights</h3>
+                <div id="insightList">
+                    </div>
+            </div>
+        </div>
+    </main>
+    <script src="js/app.js"></script>
+</body>
+</html>

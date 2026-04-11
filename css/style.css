@@ -1,0 +1,83 @@
+:root {
+    --bg-color: #f4f7fe;
+    --card-bg: #ffffff;
+    --sidebar-bg: #ffffff;
+    --text-main: #2b3674;
+    --text-muted: #a3aed0;
+    --accent: #4318ff;
+    --accent-hover: #3311cc;
+    --border: #e0e5f2;
+    --success: #05cd99;
+    --danger: #ee5d50;
+    --locked: #cbd5e0;
+}
+
+[data-theme="dark"] {
+    --bg-color: #0b1437;
+    --card-bg: #111c44;
+    --sidebar-bg: #111c44;
+    --text-main: #ffffff;
+    --text-muted: #8f9bba;
+    --border: #1b254b;
+    --accent: #7551ff;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; transition: background 0.3s ease; }
+
+body { background-color: var(--bg-color); color: var(--text-main); }
+
+/* Auth Pages */
+.auth-page { display: flex; align-items: center; justify-content: center; height: 100vh; background: linear-gradient(135deg, var(--accent), #b19dff); }
+.auth-card { background: white; padding: 2.5rem; border-radius: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.1); width: 100%; max-width: 400px; text-align: center; }
+.auth-card h2 { margin-bottom: 0.5rem; color: #1b254b; }
+.auth-card p { color: #a3aed0; margin-bottom: 2rem; }
+
+/* Dashboard Layout */
+.dashboard-body { display: flex; min-height: 100vh; }
+.sidebar { width: 280px; background: var(--sidebar-bg); border-right: 1px solid var(--border); padding: 2rem; display: flex; flex-direction: column; position: fixed; height: 100vh; }
+.logo { font-size: 1.5rem; font-weight: 700; margin-bottom: 3rem; color: var(--accent); display: flex; align-items: center; gap: 10px; }
+.sidebar nav { flex-grow: 1; }
+.sidebar nav a { display: block; padding: 1rem; color: var(--text-muted); text-decoration: none; border-radius: 12px; margin-bottom: 0.5rem; font-weight: 600; }
+.sidebar nav a.active { background: var(--bg-color); color: var(--accent); }
+.main-content { margin-left: 280px; width: calc(100% - 280px); padding: 2rem; }
+
+/* Header */
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+.header-right { display: flex; align-items: center; gap: 1.5rem; }
+.user-profile img { width: 45px; height: 45px; border-radius: 50%; border: 2px solid var(--accent); }
+
+/* Stat Cards */
+.content-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; }
+.stat-card { background: var(--card-bg); padding: 1.5rem; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+
+/* Table Matrix */
+.task-matrix-container { background: var(--card-bg); padding: 1.5rem; border-radius: 20px; overflow: hidden; }
+.scroll-wrapper { overflow-x: auto; margin-top: 1rem; }
+table { width: 100%; border-collapse: collapse; min-width: 800px; }
+th, td { padding: 12px; text-align: center; border-bottom: 1px solid var(--border); }
+th { color: var(--text-muted); font-size: 0.85rem; text-transform: uppercase; }
+
+/* Checkbox Styling */
+.cell-check { appearance: none; width: 22px; height: 22px; border: 2px solid var(--border); border-radius: 6px; cursor: pointer; display: inline-block; vertical-align: middle; position: relative; }
+.cell-check:checked { background: var(--success); border-color: var(--success); }
+.cell-check:checked::after { content: '✓'; color: white; position: absolute; left: 4px; top: -2px; font-size: 14px; }
+.cell-check:disabled { background: var(--locked); cursor: not-allowed; opacity: 0.6; }
+
+/* Forms & Buttons */
+.form-group { text-align: left; margin-bottom: 1.2rem; }
+.form-group label { display: block; margin-bottom: 0.5rem; font-weight: 600; font-size: 0.9rem; }
+input { width: 100%; padding: 0.8rem 1rem; border: 1px solid var(--border); border-radius: 12px; outline: none; background: var(--bg-color); color: var(--text-main); }
+.btn-primary { width: 100%; padding: 0.8rem; background: var(--accent); color: white; border: none; border-radius: 12px; font-weight: 600; cursor: pointer; }
+.btn-primary:hover { background: var(--accent-hover); }
+
+/* Modal */
+.modal { display: none; position: fixed; top:0; left:0; width: 100%; height:100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 1000; }
+.modal.active { display: flex; }
+.modal-content { background: var(--card-bg); padding: 2rem; border-radius: 20px; width: 400px; }
+
+/* Responsive */
+@media (max-width: 768px) {
+    .sidebar { width: 80px; }
+    .sidebar span, .sidebar .logo span { display: none; }
+    .main-content { margin-left: 80px; width: calc(100% - 80px); }
+}
