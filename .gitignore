@@ -1,0 +1,12 @@
+# Local config / secrets
+.env
+config.local.php
+
+# Office lock files
+~$*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
