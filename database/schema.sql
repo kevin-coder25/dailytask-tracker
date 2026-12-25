@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   name       VARCHAR(100) NOT NULL,
   username   VARCHAR(50)  NOT NULL UNIQUE,
   phone      VARCHAR(20),
+  avatar     VARCHAR(255) NULL,              -- optional; js/app.js falls back to a generated avatar
   password   VARCHAR(255) NOT NULL,          -- password_hash() output
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
