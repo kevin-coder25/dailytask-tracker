@@ -30,37 +30,52 @@ const DB = {
         return false;
     },
 
-    // 3. Get all tasks for a specific user
-    async getTasks(userId) {
-        const response = await fetch(`${API_URL}?action=get_tasks&userId=${userId}`);
+    // Sends the user back to login if the server session has ended
+    async checkedJson(response) {
+        if (response.status === 401) {
+            localStorage.removeItem('currentUser');
+            window.location.href = 'login.html';
+            return [];
+        }
         return await response.json();
+    },
+
+    // 3. Get all tasks for the signed-in user (the server uses its session)
+    async getTasks() {
+        const response = await fetch(`${API_URL}?action=get_tasks`);
+        return await this.checkedJson(response);
     },
 
     // 4. Add a new task to DB
-    async addTask(userId, name) {
+    async addTask(name) {
         const response = await fetch(`${API_URL}?action=add_task`, {
             method: 'POST',
-            body: JSON.stringify({ userId, name })
+            body: JSON.stringify({ name })
         });
-        return await response.json();
+        return await this.checkedJson(response);
     },
 
     // 5. Toggle a task log (Save/Delete completion)
-    async toggleLog(userId, taskId, day) {
+    async toggleLog(taskId, day) {
         const now = new Date();
-        const logKey = `${now.getFullYear()}-${now.getMonth() + 1}-${day}-${taskId}`;
         const logDate = `${now.getFullYear()}-${now.getMonth() + 1}-${day}`;
 
-        await fetch(`${API_URL}?action=toggle_log`, {
+        const response = await fetch(`${API_URL}?action=toggle_log`, {
             method: 'POST',
-            body: JSON.stringify({ userId, taskId, logKey, logDate })
+            body: JSON.stringify({ taskId, logDate })
         });
+        return await this.checkedJson(response);
     },
 
     // 6. Get all logs for the current month
-    async getLogs(userId) {
-        const response = await fetch(`${API_URL}?action=get_logs&userId=${userId}`);
-        return await response.json();
+    async getLogs() {
+        const response = await fetch(`${API_URL}?action=get_logs`);
+        return await this.checkedJson(response);
+    },
+
+    // 7. End the server session
+    async logout() {
+        await fetch(`${API_URL}?action=logout`);
     }
 };
 
@@ -104,8 +119,8 @@ const UI = {
         const user = JSON.parse(localStorage.getItem('currentUser'));
 
         // Load data from DB
-        const tasks = await DB.getTasks(user.id);
-        const logs = await DB.getLogs(user.id);
+        const tasks = await DB.getTasks();
+        const logs = await DB.getLogs();
 
         // Generate Headers (1-31)
         header.innerHTML = '<th>S.No</th><th>Task Name</th>'; // Reset
@@ -119,7 +134,14 @@ const UI = {
         body.innerHTML = '';
         tasks.forEach((task, idx) => {
             const tr = document.createElement('tr');
-            tr.innerHTML = `<td>${idx + 1}</td><td style="text-align:left; min-width:140px">${task.name}</td>`;
+            // textContent, not innerHTML, so a task name can't inject HTML or scripts
+            const numCell = document.createElement('td');
+            numCell.textContent = idx + 1;
+            const nameCell = document.createElement('td');
+            nameCell.style.textAlign = 'left';
+            nameCell.style.minWidth = '140px';
+            nameCell.textContent = task.name;
+            tr.append(numCell, nameCell);
             
             for(let d=1; d<=daysInMonth; d++) {
                 const logKey = `${now.getFullYear()}-${now.getMonth() + 1}-${d}-${task.id}`;
@@ -133,7 +155,7 @@ const UI = {
                 if(isDone) checkbox.checked = true;
                 if(isLocked) checkbox.disabled = true;
                 
-                checkbox.onchange = () => DB.toggleLog(user.id, task.id, d);
+                checkbox.onchange = () => DB.toggleLog(task.id, d);
                 
                 td.appendChild(checkbox);
                 tr.appendChild(td);
@@ -191,7 +213,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Logout
     const logoutBtn = document.getElementById('logoutBtn');
-    if(logoutBtn) logoutBtn.onclick = () => {
+    if(logoutBtn) logoutBtn.onclick = async () => {
+        await DB.logout();
         localStorage.removeItem('currentUser');
         window.location.href = 'login.html';
     };
@@ -205,7 +228,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 async function createNewTask() {
     const name = prompt("Enter Task Name:");
     if(!name) return;
-    const user = JSON.parse(localStorage.getItem('currentUser'));
-    await DB.addTask(user.id, name);
+    await DB.addTask(name);
     location.reload();
 }
